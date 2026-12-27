@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireArea } from "@/lib/auth/session";
+import { canExcluirCliente } from "@/lib/auth/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { formatCpfCnpj } from "@/lib/utils/documento";
 import { diasRestantes } from "@/lib/laudo/validade";
+import { ExcluirClienteButton } from "./excluir-cliente-button";
 import { NovoVeiculoButton } from "./veiculos/novo-veiculo-button";
 import { EditarVeiculoButton } from "./veiculos/editar-veiculo-button";
 
@@ -16,7 +18,7 @@ function badgeValidade(validade: string): { label: string; classe: string } {
 }
 
 export default async function ClienteDetalhePage({ params }: { params: Promise<{ id: string }> }) {
-  await requireArea("clientes");
+  const { perfil } = await requireArea("clientes");
   const { id } = await params;
   const supabase = await createClient();
 
@@ -38,16 +40,19 @@ export default async function ClienteDetalhePage({ params }: { params: Promise<{
 
   return (
     <div>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900">{cliente.nome}</h1>
           <p className="text-sm text-neutral-500">
             {cliente.cnpj_cpf ? formatCpfCnpj(cliente.cnpj_cpf) : "Cadastro pendente"}
           </p>
         </div>
-        <Link href={`/painel/clientes/${id}/editar`} className="text-sm text-brand hover:underline">
-          {cliente.status === "pendente" ? "Completar cadastro" : "Editar cliente"}
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href={`/painel/clientes/${id}/editar`} className="text-sm text-brand hover:underline">
+            {cliente.status === "pendente" ? "Completar cadastro" : "Editar cliente"}
+          </Link>
+          {canExcluirCliente(perfil.role) && <ExcluirClienteButton clienteId={id} nome={cliente.nome} />}
+        </div>
       </div>
       {cliente.status === "pendente" && (
         <p className="mt-2 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">

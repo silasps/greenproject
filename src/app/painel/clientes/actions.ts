@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireArea } from "@/lib/auth/session";
+import { canExcluirCliente } from "@/lib/auth/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { onlyDigits, isValidCpf, isValidCnpj } from "@/lib/utils/documento";
 import { registrarAuditoria } from "@/lib/auditoria/registrar";
@@ -41,6 +42,56 @@ export async function salvarCliente(formData: FormData) {
     revalidatePath("/painel/clientes");
     redirect(`/painel/clientes/${data.id}`);
   }
+}
+
+/**
+ * Exclusão de verdade (não lógica): o cascade do banco leva junto veículos,
+ * agendamentos e testes; propostas ficam, sem o vínculo (set null).
+ * Mesma regra de excluirTeste: só gerência, e bloqueada se houver laudo
+ * liberado (documento oficial com link de verificação pública).
+ * Erros esperados voltam como valor porque o Next oculta em produção a
+ * mensagem de erros lançados em server actions.
+ */
+export async function excluirCliente(id: string): Promise<{ erro: string }> {
+  const { perfil } = await requireArea("clientes");
+  if (!canExcluirCliente(perfil.role)) return { erro: "Só a gerência pode excluir clientes." };
+
+  const admin = createAdminClient();
+  // O cascade chega ao laudo por dois caminhos (veículo e agendamento) — checa ambos.
+  const [porVeiculo, porAgendamento] = await Promise.all([
+    admin
+      .from("laudos")
+      .select("id, testes_opacidade!inner(veiculos_maquinas!inner(cliente_id))")
+      .eq("testes_opacidade.veiculos_maquinas.cliente_id", id)
+      .limit(1),
+    admin
+      .from("laudos")
+      .select("id, testes_opacidade!inner(agendamentos!inner(cliente_id))")
+      .eq("testes_opacidade.agendamentos.cliente_id", id)
+      .limit(1),
+  ]);
+  if (porVeiculo.error || porAgendamento.error) {
+    return { erro: "Não foi possível verificar os laudos deste cliente. Tente novamente." };
+  }
+  if (porVeiculo.data.length > 0 || porAgendamento.data.length > 0) {
+    return { erro: "Este cliente tem laudo liberado, por isso não é possível excluir o cadastro." };
+  }
+
+  const { data: excluido, error } = await admin.from("clientes").delete().eq("id", id).select("nome").maybeSingle();
+  if (error) return { erro: "Não foi possível excluir o cliente. Tente novamente." };
+  if (!excluido) return { erro: "Cliente não encontrado. Ele pode já ter sido excluído." };
+
+  await registrarAuditoria({
+    usuarioId: perfil.id,
+    acao: "excluir_cliente",
+    entidade: "cliente",
+    entidadeId: id,
+    detalhes: { nome: excluido.nome },
+  });
+
+  revalidatePath("/painel/clientes");
+  revalidatePath("/painel/agenda");
+  redirect("/painel/clientes");
 }
 
 function mensagemErroCliente(error: { code?: string; message: string }) {

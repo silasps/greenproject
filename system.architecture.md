@@ -215,6 +215,12 @@ created_at, updated_at (trigger)
 em `cnpj_cpf` permite múltiplos `NULL` (comportamento padrão do Postgres).
 Staff lê; `escritorio+` insere/atualiza.
 
+**Exclusão** (`excluirCliente` em `clientes/actions.ts`, botão na página do
+cliente): só `gerencia` (`canExcluirCliente`), e bloqueada se o cliente tiver
+qualquer laudo liberado — mesma regra de `excluirTeste`. É exclusão real: o
+cascade leva veículos, agendamentos e testes; `propostas` ficam com
+`cliente_id` nulo. Arquivos no Storage não são apagados.
+
 ### 6.5 `fontes_anfavea`
 ```
 id uuid PK, marca text unique, url_tabela_pdf text not null,
@@ -606,7 +612,8 @@ Escopo deliberadamente pequeno (não é trigger de banco pra todo
 INSERT/UPDATE/DELETE — decisão consciente, ver histórico da conversa):
 gravado via `registrarAuditoria()` (`src/lib/auditoria/registrar.ts`)
 chamado à mão dentro de cada server action sensível — hoje `excluirTeste`,
-`liberarLaudo`, `aceitarPropostaComoStaff`, `salvarCliente` (só no update).
+`liberarLaudo`, `aceitarPropostaComoStaff`, `salvarCliente` (só no update),
+`excluirCliente` (guarda o nome em `detalhes`).
 Nunca deixa a ação principal falhar por erro de log. Só `gerencia` lê
 (`select`); não tem UI de consulta ainda, só a tabela.
 

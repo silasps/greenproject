@@ -5,6 +5,7 @@ const ACAO_LABELS: Record<string, string> = {
   liberar_laudo: "Liberou laudo",
   enviar_laudo_email: "Enviou laudo por e-mail",
   excluir_teste: "Excluiu teste",
+  excluir_cliente: "Excluiu cliente",
   aceitar_proposta_como_staff: "Aceitou proposta em nome do cliente",
   ativar_pessoa: "Ativou acesso de pessoa",
   inativar_pessoa: "Inativou acesso de pessoa",
